@@ -36,7 +36,7 @@ from yquoter.interfaces.compat import (
     get_stock_realtime,
     get_vol_ratio,
 )
-from yquoter.interfaces.sdk import Stock
+from yquoter.interfaces.sdk import Stock, search_symbols
 from yquoter.llm.gateway import (
     LLMError,
     LLMGateway,
@@ -49,9 +49,13 @@ from yquoter.reporting.engine import ReportConfig, prepare_chart_data, render_ch
 from yquoter.reporting.renderers import register_renderer
 from yquoter.sources import (
     DataSource,
+    SourceRouter,
     discover_plugins,
+    get_router,
+    list_sources_status,
     register_source,
     set_default_source,
+    set_source_route,
 )
 
 
@@ -95,11 +99,16 @@ except Exception as exc:
 __all__ = [
     "register_source",
     "set_default_source",
+    "set_source_route",
+    "get_router",
+    "SourceRouter",
+    "list_sources_status",
     "discover_plugins",
     "init_tushare",
     "init_cache_manager",
     "enable_file_logging",
     "Stock",
+    "search_symbols",
     "DataSource",
     # LLM
     "get_llm_gateway",

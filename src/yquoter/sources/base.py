@@ -28,16 +28,21 @@ class DataSource(ABC):
     @property
     @abstractmethod
     def name(self) -> str:
-        """Unique lowercase identifier for this source (e.g., ``"spider"``)."""
+        """Unique lowercase identifier for this source (e.g., ``"sec_edgar"``)."""
 
     @property
     def supported_types(self) -> Set[str]:
         """Set of data types implemented by this source.
 
-        Valid values include ``"history"``, ``"realtime"``, ``"financials"``,
-        ``"profile"``, and ``"factors"``.
+        Valid values: ``"history"``, ``"realtime"``, ``"financials"``,
+        ``"profile"``, ``"factors"``, ``"filings"``, ``"news"``, ``"search"``.
         """
         return set()
+
+    @property
+    def supported_markets(self) -> Set[str]:
+        """Set of markets supported by this source (e.g., ``{"cn", "hk", "us"}``)."""
+        return {"cn", "hk", "us"}
 
     @property
     def supports_batch_realtime(self) -> bool:
@@ -48,6 +53,16 @@ class DataSource(ABC):
     def initialization_hint(self) -> Optional[str]:
         """Optional setup message shown when a recognized source is inactive."""
         return None
+
+    def is_available(self) -> bool:
+        """Return True when required optional packages and credentials are ready.
+
+        Sources that require optional libraries (e.g., ``yfinance``) or API
+        credentials (e.g., Alpaca, TuShare) override this method so
+        :class:`~yquoter.sources.router.SourceRouter` can transparently skip
+        unconfigured providers during automatic routing.
+        """
+        return True
 
     # ------------------------------------------------------------------
     # Synchronous API
@@ -65,9 +80,7 @@ class DataSource(ABC):
         **kwargs,
     ) -> pd.DataFrame:
         """Fetch historical OHLCV K-line data."""
-        raise DataSourceError(
-            f"Data source '{self.name}' does not support history data."
-        )
+        raise DataSourceError(f"Data source '{self.name}' does not support history data.")
 
     def get_realtime(
         self,
@@ -77,23 +90,19 @@ class DataSource(ABC):
         **kwargs,
     ) -> pd.DataFrame:
         """Fetch real-time quotes for one or multiple stock symbols."""
-        raise DataSourceError(
-            f"Data source '{self.name}' does not support realtime data."
-        )
+        raise DataSourceError(f"Data source '{self.name}' does not support realtime data.")
 
     def get_financials(
         self,
         market: str,
         code: str,
-        end_day: str,
+        end_day: str = "",
         report_type: str = "CWBB",
         limit: int = 12,
         **kwargs,
     ) -> pd.DataFrame:
         """Fetch financial statements."""
-        raise DataSourceError(
-            f"Data source '{self.name}' does not support financials data."
-        )
+        raise DataSourceError(f"Data source '{self.name}' does not support financials data.")
 
     def get_profile(
         self,
@@ -102,9 +111,7 @@ class DataSource(ABC):
         **kwargs,
     ) -> pd.DataFrame:
         """Fetch company profile metadata."""
-        raise DataSourceError(
-            f"Data source '{self.name}' does not support profile data."
-        )
+        raise DataSourceError(f"Data source '{self.name}' does not support profile data.")
 
     def get_factors(
         self,
@@ -114,9 +121,38 @@ class DataSource(ABC):
         **kwargs,
     ) -> pd.DataFrame:
         """Fetch valuation or fundamental factors for a trading date."""
-        raise DataSourceError(
-            f"Data source '{self.name}' does not support factors data."
-        )
+        raise DataSourceError(f"Data source '{self.name}' does not support factors data.")
+
+    def get_filings(
+        self,
+        market: str,
+        code: str,
+        form_types: Optional[List[str]] = None,
+        limit: int = 10,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """Fetch regulatory filings metadata (e.g., SEC 10-K, 10-Q, 8-K)."""
+        raise DataSourceError(f"Data source '{self.name}' does not support filings data.")
+
+    def get_news(
+        self,
+        market: str,
+        code: str,
+        limit: int = 20,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """Fetch recent company news items."""
+        raise DataSourceError(f"Data source '{self.name}' does not support news data.")
+
+    def search_symbols(
+        self,
+        query: str,
+        market: Optional[str] = None,
+        limit: int = 10,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """Search tradable symbols by ticker prefix or company name."""
+        raise DataSourceError(f"Data source '{self.name}' does not support symbol search.")
 
     # ------------------------------------------------------------------
     # Asynchronous API (override for native async I/O)
@@ -187,7 +223,7 @@ class DataSource(ABC):
         self,
         market: str,
         code: str,
-        end_day: str,
+        end_day: str = "",
         report_type: str = "CWBB",
         limit: int = 12,
         **kwargs,
@@ -199,6 +235,49 @@ class DataSource(ABC):
             lambda: self.get_financials(
                 market, code, end_day, report_type=report_type, limit=limit, **kwargs
             ),
+        )
+
+    async def get_filings_async(
+        self,
+        market: str,
+        code: str,
+        form_types: Optional[List[str]] = None,
+        limit: int = 10,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """Async variant of :meth:`get_filings`."""
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: self.get_filings(market, code, form_types=form_types, limit=limit, **kwargs),
+        )
+
+    async def get_news_async(
+        self,
+        market: str,
+        code: str,
+        limit: int = 20,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """Async variant of :meth:`get_news`."""
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: self.get_news(market, code, limit=limit, **kwargs),
+        )
+
+    async def search_symbols_async(
+        self,
+        query: str,
+        market: Optional[str] = None,
+        limit: int = 10,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """Async variant of :meth:`search_symbols`."""
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: self.search_symbols(query, market=market, limit=limit, **kwargs),
         )
 
     def __repr__(self) -> str:

@@ -7,6 +7,6 @@
 
 """User-facing and agent-facing interfaces (Python SDK, compat, CLI, MCP)."""
 
-from yquoter.interfaces.sdk import Stock
+from yquoter.interfaces.sdk import Stock, search_symbols
 
-__all__ = ["Stock"]
+__all__ = ["Stock", "search_symbols"]

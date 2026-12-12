@@ -164,7 +164,11 @@ class TushareDataSource(DataSource):
 
     name = "tushare"
     supported_types = {"history", "realtime"}
+    supported_markets = {"cn", "hk", "us"}
     supports_batch_realtime = False
+
+    def is_available(self) -> bool:
+        return _pro is not None
 
     @property
     def initialization_hint(self) -> str:

@@ -32,6 +32,7 @@ classifiers = [
 
 [project.optional-dependencies]
 tushare = ["tushare>=1.2.0"]
+yfinance = ["yfinance>=0.2.50"]
 chart = [
     "matplotlib>=3.5.0",
     "mplfinance",
@@ -43,6 +44,7 @@ plotly = [
 server = ["mcp>=1.27.0"]
 all = [
     "tushare>=1.2.0",
+    "yfinance>=0.2.50",
     "matplotlib>=3.5.0",
     "mplfinance",
     "mcp>=1.27.0",
@@ -73,3 +75,6 @@ yquoter-server = "yquoter.interfaces.mcp.server:main"
 
 [project.entry-points."yquoter.data_sources"]
 spider = "yquoter.sources.spider:SpiderDataSource"
+sec_edgar = "yquoter.sources.sec_edgar:SecEdgarDataSource"
+alpaca = "yquoter.sources.alpaca:AlpacaDataSource"
+yfinance = "yquoter.sources.yfinance:YFinanceDataSource"

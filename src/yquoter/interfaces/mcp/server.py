@@ -5,11 +5,11 @@
 # You may obtain a copy of the License at
 #     http://www.apache.org/licenses/LICENSE-2.0
 
-"""MCP (Model Context Protocol) server exposing Yquoter tools to AI agents.
+"""MCP (Model Context Protocol) server exposing 17 Yquoter tools to AI agents.
 
-All tools route strictly through Yquoter's unified dispatcher and SDK layers
-(never calling concrete spider implementations directly), and all log output
-targets ``sys.stderr`` so stdout remains reserved for JSON-RPC stdio traffic.
+All tools route strictly through Yquoter's unified multi-source dispatcher and
+SDK layers, include data-source provenance in responses, and emit logs only to
+``sys.stderr`` so stdout stays reserved for JSON-RPC stdio traffic.
 """
 
 import asyncio
@@ -24,12 +24,19 @@ from yquoter.llm.gateway import get_llm_gateway
 from yquoter.reporting.engine import ReportConfig
 from yquoter.sources.dispatcher import (
     _aget_stock_factors,
+    _aget_stock_filings,
     _aget_stock_financials,
     _aget_stock_history,
+    _aget_stock_news,
     _aget_stock_profile,
     _aget_stock_realtime,
+    _asearch_symbols,
 )
-from yquoter.sources.registry import _SOURCE_REGISTRY, get_default_source
+from yquoter.sources.registry import (
+    _SOURCE_REGISTRY,
+    get_default_source,
+    list_sources_status,
+)
 
 # Keep stdout completely clean for MCP JSON-RPC stdio transport.
 logging.basicConfig(
@@ -48,13 +55,14 @@ _COMPACT_REALTIME = [
     "pe", "pb", "total_mv", "circ_mv",
 ]
 _COMPACT_PROFILE = [
-    "CODE", "NAME", "INDUSTRY", "MAIN_BUSINESS", "LISTING_DATE",
+    "CODE", "NAME", "INDUSTRY", "MAIN_BUSINESS", "LISTING_DATE", "CIK", "EXCHANGE",
 ]
 _COMPACT_FACTORS = [
     "TRADE_DATE", "SECURITY_CODE",
-    "PE_TTM", "PB_MRQ", "PS_TTM", "PCF_OCF_TTM", "PEG_CAR",
+    "PE_TTM", "PE_FWD", "PB_MRQ", "PS_TTM", "PCF_OCF_TTM", "PEG_CAR", "MARKET_CAP",
 ]
 
+# Offline fallback index for quick CN/HK/US resolution when live search is unused.
 _STOCK_INDEX: list[dict] = [
     {"code": "600519", "name": "贵州茅台", "market": "cn"},
     {"code": "000858", "name": "五粮液", "market": "cn"},
@@ -100,7 +108,7 @@ _STOCK_INDEX: list[dict] = [
 
 def _ok(data: list | dict | str, **extra) -> str:
     body = {"status": "ok", "data": data}
-    body.update(extra)
+    body.update({k: v for k, v in extra.items() if v is not None})
     return json.dumps(body, default=str, ensure_ascii=False)
 
 
@@ -125,26 +133,49 @@ def _stock(market: str, code: str, source: Optional[str] = None) -> Stock:
 # ----------------------------------------------------------------------
 
 
-async def stock_search(query: str, market: Optional[str] = None) -> str:
-    """Look up stock codes by name or code fragment."""
+async def stock_search(
+    query: str,
+    market: Optional[str] = None,
+    limit: int = 10,
+    source: Optional[str] = None,
+) -> str:
+    """Search symbols via live DataSource plugins with local fallback index."""
+    # Prefer live symbol search (e.g., SEC EDGAR for US) when explicitly requested
+    # or for US/unspecified queries, falling back gracefully to static index.
+    if source is not None or market in (None, "us"):
+        try:
+            df = await _asearch_symbols(query=query, market=market, limit=limit, source=source)
+            if df is not None and not df.empty:
+                records = json.loads(df.to_json(orient="records", default_handler=str))
+                return _ok(
+                    records,
+                    count=len(records),
+                    data_source=df.attrs.get("source"),
+                )
+        except Exception:
+            if source is not None:
+                # If caller explicitly asked for a source, surface empty fallback below.
+                pass
+
     q = query.lower().strip()
     results = [
         entry
         for entry in _STOCK_INDEX
         if (not market or entry["market"] == market.lower())
         and (q in entry["code"].lower() or q in entry["name"].lower())
-    ]
+    ][:limit]
     if not results:
         results = [{"hint": f"No matches for '{query}'. Try a code prefix or company name."}]
-    return _ok(results, count=len(results))
+    return _ok(results, count=len(results), data_source="static_index")
 
 
 async def yquoter_status() -> str:
-    """Report active data sources and LLM gateway status."""
+    """Report active data sources, readiness status, and LLM providers."""
     gw = await asyncio.to_thread(get_llm_gateway)
     return _ok({
         "default_source": get_default_source(),
         "available_sources": sorted(_SOURCE_REGISTRY.keys()),
+        "sources_detail": list_sources_status(),
         "llm_available": gw.is_available(),
         "llm_providers": list(gw.list_providers()) if gw.is_available() else [],
     })
@@ -168,12 +199,13 @@ async def stock_history(
         total = len(df) if df is not None else 0
         if df is None or df.empty:
             return _ok([], total=0, hint="No history data returned.")
+        data_source = df.attrs.get("source")
         if compact:
             df = _compact_df(df, _COMPACT_HISTORY, limit)
         elif limit:
             df = df.head(limit)
         records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
-        return _ok(records, total=total, returned=len(records))
+        return _ok(records, total=total, returned=len(records), data_source=data_source)
     except Exception as exc:
         return _err(exc)
 
@@ -189,10 +221,11 @@ async def stock_realtime(
         df = await _aget_stock_realtime(market, code, source=source)
         if df is None or df.empty:
             return _ok([], total=0, hint="No data returned; market may be closed or code invalid.")
+        data_source = df.attrs.get("source")
         if compact:
             df = _compact_df(df, _COMPACT_REALTIME)
         records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
-        return _ok(records, total=len(records))
+        return _ok(records, total=len(records), data_source=data_source)
     except Exception as exc:
         return _err(exc)
 
@@ -211,10 +244,11 @@ async def stock_realtime_batch(
         df = await _aget_stock_realtime(market, code_list, source=source)
         if df is None or df.empty:
             return _ok([], total=0, hint="No data returned; market may be closed or codes invalid.")
+        data_source = df.attrs.get("source")
         if compact:
             df = _compact_df(df, _COMPACT_REALTIME)
         records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
-        return _ok(records, total=len(records))
+        return _ok(records, total=len(records), data_source=data_source)
     except Exception as exc:
         return _err(exc)
 
@@ -225,9 +259,10 @@ async def stock_profile(market: str, code: str, source: Optional[str] = None) ->
         df = await _aget_stock_profile(market, code, source=source)
         if df is None or df.empty:
             return _ok([], total=0, hint="No profile data returned.")
+        data_source = df.attrs.get("source")
         df = _compact_df(df, _COMPACT_PROFILE)
         records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
-        return _ok(records)
+        return _ok(records, data_source=data_source)
     except Exception as exc:
         return _err(exc)
 
@@ -244,10 +279,11 @@ async def stock_factors(
         df = await _aget_stock_factors(market, code, trade_date=trade_date, source=source)
         if df is None or df.empty:
             return _ok([], total=0, hint=f"No factor data for {trade_date}. May be a non-trading day.")
+        data_source = df.attrs.get("source")
         if compact:
             df = _compact_df(df, _COMPACT_FACTORS)
         records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
-        return _ok(records)
+        return _ok(records, data_source=data_source)
     except Exception as exc:
         return _err(exc)
 
@@ -255,20 +291,69 @@ async def stock_factors(
 async def stock_financials(
     market: str,
     code: str,
-    end_day: str,
+    end_day: str = "",
     report_type: str = "LRB",
     limit: int = 4,
     source: Optional[str] = None,
 ) -> str:
-    """Fetch financial statements."""
+    """Fetch financial statements (Eastmoney for CN, SEC EDGAR / yfinance for US)."""
     try:
         df = await _aget_stock_financials(
             market, code, end_day=end_day, report_type=report_type, limit=limit, source=source
         )
         if df is None or df.empty:
             return _ok([], total=0, hint="No financial data returned.")
+        data_source = df.attrs.get("source")
         records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
-        return _ok(records, total=len(records))
+        return _ok(records, total=len(records), data_source=data_source)
+    except Exception as exc:
+        return _err(exc)
+
+
+async def stock_filings(
+    market: str,
+    code: str,
+    form_types: Optional[str] = None,
+    limit: int = 10,
+    source: Optional[str] = None,
+) -> str:
+    """Fetch regulatory filings (e.g., SEC 10-K, 10-Q, 8-K for US equities).
+
+    Args:
+        market: Market code (e.g., ``"us"``).
+        code: Stock ticker symbol.
+        form_types: Optional comma-separated form filter (e.g., ``"10-K,10-Q,8-K"``).
+        limit: Maximum number of filings to return.
+        source: Optional data source override.
+    """
+    try:
+        forms = [f.strip().upper() for f in form_types.split(",") if f.strip()] if form_types else None
+        df = await _aget_stock_filings(
+            market, code, form_types=forms, limit=limit, source=source
+        )
+        if df is None or df.empty:
+            return _ok([], total=0, hint="No regulatory filings found.")
+        data_source = df.attrs.get("source")
+        records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
+        return _ok(records, total=len(records), data_source=data_source)
+    except Exception as exc:
+        return _err(exc)
+
+
+async def stock_news(
+    market: str,
+    code: str,
+    limit: int = 10,
+    source: Optional[str] = None,
+) -> str:
+    """Fetch recent news headlines and URLs for a stock."""
+    try:
+        df = await _aget_stock_news(market, code, limit=limit, source=source)
+        if df is None or df.empty:
+            return _ok([], total=0, hint="No news items returned.")
+        data_source = df.attrs.get("source")
+        records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
+        return _ok(records, total=len(records), data_source=data_source)
     except Exception as exc:
         return _err(exc)
 
@@ -444,25 +529,28 @@ async def ai_analyze(
 
 
 def create_mcp_server():
-    """Instantiate and register all 15 Yquoter tools on a ``FastMCP`` server."""
+    """Instantiate and register all 17 Yquoter tools on a ``FastMCP`` server."""
     from mcp.server.fastmcp import FastMCP
 
     server = FastMCP(
         "Yquoter",
         instructions=(
-            "Cross-market financial data & analysis toolkit supporting CN, HK, and US stocks. "
+            "Cross-market financial data & analysis toolkit supporting CN, HK, and US stocks "
+            "with automatic multi-source routing (SEC EDGAR, Alpaca, yfinance, Tushare, spider). "
             "Use stock_search to look up codes by name or code fragment."
         ),
     )
     tool_specs = [
-        (stock_search, "Search stock codes by company name, code fragment, or market."),
-        (yquoter_status, "Report active data sources and LLM provider configuration status."),
+        (stock_search, "Search stock codes by company name, ticker prefix, or market."),
+        (yquoter_status, "Report active data sources, readiness hints, and LLM provider status."),
         (stock_history, "Fetch historical OHLCV K-line data across CN/HK/US markets."),
         (stock_realtime, "Fetch real-time quote snapshot for a single stock."),
         (stock_realtime_batch, "Fetch real-time quotes for multiple comma-separated symbols."),
         (stock_profile, "Fetch company profile: name, industry, listing date, description."),
-        (stock_factors, "Fetch valuation factors (PE, PB, PS, etc.) for a trading date."),
-        (stock_financials, "Fetch financial statements (CWBB, LRB, ZCFZB, XJLLB)."),
+        (stock_factors, "Fetch valuation factors (PE, PB, PS, market cap) for a trading date."),
+        (stock_financials, "Fetch financial statements (SEC EDGAR XBRL for US, Eastmoney for CN)."),
+        (stock_filings, "Fetch regulatory filings such as SEC 10-K, 10-Q, and 8-K with URLs."),
+        (stock_news, "Fetch recent stock news headlines, publishers, and links."),
         (stock_ma, "Calculate N-period Moving Average."),
         (stock_rsi, "Calculate N-period Relative Strength Index (RSI)."),
         (stock_bollinger, "Calculate N-period Bollinger Bands."),
