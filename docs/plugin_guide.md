@@ -256,7 +256,7 @@ build-backend = "setuptools.build_meta"
 name = "yquoter-my-source"
 version = "0.1.0"
 description = "My custom Yquoter data source"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["yquoter>=0.3.2"]
 
 [project.entry-points."yquoter.data_sources"]
