@@ -65,33 +65,27 @@ instructions on creating and publishing third-party data sources.
 ## Project Structure
 
 ```
-src/yquoter/              # Package source
-├── plugin_base.py        # DataSource ABC (plugin protocol)
-├── datasource.py         # Registry & dispatch
-├── spider_source.py      # Eastmoney spider plugin
-├── tushare_source.py     # TuShare Pro plugin
-├── cache.py              # Multi-level cache (L1 + L2)
-├── models.py             # Stock class
-├── indicators.py         # Technical indicators
-├── reporting.py          # Report generation
-├── llm_gateway.py        # LLM analysis gateway
-├── config.py             # Configuration
-├── compat.py             # Legacy wrappers
-├── utils.py / logger.py / exceptions.py
-└── configs/              # YAML field mappings
+src/yquoter/                 # Layered package source
+├── __init__.py              # Public facade (zero import-time disk side effects)
+├── mcp_server.py            # Backward-compatible `python -m yquoter.mcp_server` entry
+├── core/                    # L0: config, exceptions, logger, runtime, cache, utils, configs/
+├── sources/                 # L1: DataSource ABC, registry, dispatcher, spider/, tushare
+├── analytics/               # L2: technical indicators
+├── llm/                     # L2: multi-provider LLM gateway & prompt templates
+├── reporting/               # L3: Markdown/HTML report engine & pluggable chart renderers
+└── interfaces/              # L4: Stock SDK, compat wrappers, MCP server
 
-tests/                    # Pytest test suite
-├── conftest.py           # MockDataSource + shared fixtures
-├── test_cache.py
-├── test_plugin_base.py
-├── test_datasource.py
-├── test_models.py
-├── test_indicators.py
-├── test_compat.py
-└── test_reporting.py
+tests/                       # Offline pytest suite mirroring src/
+├── conftest.py              # MockDataSource + isolated tmp_path fixtures
+├── core/
+├── sources/
+├── analytics/
+├── llm/
+├── reporting/
+└── interfaces/
 
-docs/                     # Documentation
-└── plugin_guide.md       # Plugin development tutorial
+docs/                        # Documentation
+└── plugin_guide.md          # Plugin development tutorial
 ```
 
 ## License

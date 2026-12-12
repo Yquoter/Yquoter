@@ -1,30 +1,21 @@
-"""Shared test fixtures for the Yquoter test suite.
+"""Shared test fixtures for the Yquoter offline test suite.
 
-All tests are designed to run without network access.  Data source
-interactions use :class:`MockDataSource`, and the file cache is
-redirected to a temporary directory via ``tmp_path``.
+All tests run strictly without network access and isolate filesystem caches
+and logs inside pytest's ``tmp_path`` so the repository working tree stays clean.
 """
 
 from typing import List, Optional, Set, Union
-import os
 
 import pandas as pd
 import pytest
 
-from yquoter.plugin_base import DataSource
-
-
-# ---------------------------------------------------------------------------
-# Mock DataSource
-# ---------------------------------------------------------------------------
+from yquoter.core.cache import get_manager
+from yquoter.core.config import reset_config
+from yquoter.sources.base import DataSource
 
 
 class MockDataSource(DataSource):
-    """A DataSource that returns synthetic DataFrames without networking.
-
-    Each method returns a standardised DataFrame whose content is
-    determined by the *data_type* parameter passed at construction.
-    """
+    """Synthetic DataSource returning deterministic DataFrames without networking."""
 
     def __init__(
         self,
@@ -38,8 +29,6 @@ class MockDataSource(DataSource):
         }
         self._batch_rt = supports_batch_realtime
 
-    # -- identity ---------------------------------------------------------
-
     @property
     def name(self) -> str:
         return self._name
@@ -52,29 +41,26 @@ class MockDataSource(DataSource):
     def supports_batch_realtime(self) -> bool:
         return self._batch_rt
 
-    # -- helpers ----------------------------------------------------------
-
     @staticmethod
     def _history_df() -> pd.DataFrame:
         return pd.DataFrame({
             "date": ["20260501", "20260502", "20260503"],
             "open": [1360.0, 1370.0, 1365.0],
             "high": [1380.0, 1385.0, 1375.0],
-            "low":  [1355.0, 1360.0, 1358.0],
+            "low": [1355.0, 1360.0, 1358.0],
             "close": [1375.0, 1365.0, 1370.0],
             "vol": [50000, 45000, 48000],
             "amount": [68750000, 61425000, 65760000],
         })
 
     @staticmethod
-    def _realtime_df(code: Union[str, List[str]] = None) -> pd.DataFrame:
+    def _realtime_df(code: Optional[Union[str, List[str]]] = None) -> pd.DataFrame:
         if isinstance(code, list):
-            rows = []
-            for c in code:
-                rows.append({"code": c, "close": 100.0, "vol": 1000, "datetime": "dummy"})
-            return pd.DataFrame(rows)
-
-        base = pd.DataFrame({
+            return pd.DataFrame([
+                {"code": c, "close": 100.0, "vol": 1000, "datetime": "20260501 10:00"}
+                for c in code
+            ])
+        return pd.DataFrame({
             "code": [code or "MOCK"],
             "close": [100.0],
             "vol": [1000],
@@ -82,7 +68,6 @@ class MockDataSource(DataSource):
             "high": [101.0],
             "low": [98.0],
         })
-        return base
 
     @staticmethod
     def _profile_df() -> pd.DataFrame:
@@ -112,8 +97,6 @@ class MockDataSource(DataSource):
             "TOTAL_OPERATE_INCOME": [1000000.0],
         })
 
-    # -- sync API ---------------------------------------------------------
-
     def get_history(self, market, code, start, end, klt=101, fqt=1, **kwargs):
         return self._history_df()
 
@@ -129,8 +112,6 @@ class MockDataSource(DataSource):
     def get_financials(self, market, code, end_day, report_type="CWBB", limit=12, **kwargs):
         return self._financials_df()
 
-    # -- async API --------------------------------------------------------
-
     async def get_history_async(self, market, code, start, end, klt=101, fqt=1, **kwargs):
         return self._history_df()
 
@@ -144,72 +125,52 @@ class MockDataSource(DataSource):
         return self._factors_df()
 
 
-# ---------------------------------------------------------------------------
-# Shared fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def mock_source() -> MockDataSource:
-    """A MockDataSource that supports all five function types."""
+    """Return a MockDataSource supporting all five core data types."""
     return MockDataSource()
 
 
 @pytest.fixture
 def sample_history_df() -> pd.DataFrame:
-    """A standard 3-row history DataFrame."""
+    """Return a standard 3-row history DataFrame."""
     return MockDataSource._history_df()
 
 
 @pytest.fixture
 def sample_profile_df() -> pd.DataFrame:
-    """A standard 1-row profile DataFrame."""
+    """Return a standard 1-row profile DataFrame."""
     return MockDataSource._profile_df()
 
 
 @pytest.fixture
 def sample_factors_df() -> pd.DataFrame:
-    """A standard 1-row factors DataFrame."""
+    """Return a standard 1-row factors DataFrame."""
     return MockDataSource._factors_df()
 
 
 @pytest.fixture
 def sample_financials_df() -> pd.DataFrame:
-    """A standard 1-row financials DataFrame."""
+    """Return a standard 1-row financials DataFrame."""
     return MockDataSource._financials_df()
 
 
 @pytest.fixture
-def l2_cache_dir(tmp_path) -> str:
-    """A temporary directory used as the L2 cache root.
-
-    The fixture sets the ``CACHE_ROOT`` environment variable so that
-    :func:`yquoter.config.get_cache_root` returns the temp directory.
-    """
-    from yquoter.config import get_cache_root as orig_get_root
-
+def l2_cache_dir(tmp_path, monkeypatch) -> str:
+    """Provide an isolated temporary directory for L2 disk caching."""
     cache_root = str(tmp_path / ".cache")
-    os.environ["CACHE_ROOT"] = cache_root
-    yield cache_root
-    # Restore by deleting the env override (the original default is ".cache")
-    os.environ.pop("CACHE_ROOT", None)
+    monkeypatch.setenv("CACHE_ROOT", cache_root)
+    reset_config()
+    get_manager().initialize()
+    return cache_root
 
 
 @pytest.fixture(autouse=True)
-def _reset_cache_manager():
-    """Reset the CacheManager singleton before each test.
-
-    This ensures tests don't interfere with each other via shared L1 state.
-    """
-    mgr = _get_manager_safe()
-    if mgr is not None:
-        mgr.initialize()
-
-
-def _get_manager_safe():
-    """Get the CacheManager without triggering initialisation."""
-    try:
-        from yquoter.cache import get_manager
-        return get_manager()
-    except Exception:
-        return None
+def _isolate_test_environment(tmp_path, monkeypatch):
+    """Isolate L1/L2 cache and log paths per test to keep workspace clean."""
+    monkeypatch.setenv("CACHE_ROOT", str(tmp_path / "cache"))
+    monkeypatch.setenv("LOG_ROOT", str(tmp_path / "logs"))
+    reset_config()
+    get_manager().initialize()
+    yield
+    reset_config()

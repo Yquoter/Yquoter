@@ -63,13 +63,13 @@ include-package-data = true
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["yquoter*"]
-exclude = ["yquoter/log*", "yquoter/.env"]
+exclude = ["yquoter/.log*", "yquoter/.env"]
 
 [tool.setuptools.package-data]
-"yquoter" = ["configs/*.yaml"]
+"yquoter.core" = ["configs/*.yaml"]
 
 [project.scripts]
-yquoter-server = "yquoter.mcp_server:main"
+yquoter-server = "yquoter.interfaces.mcp.server:main"
 
 [project.entry-points."yquoter.data_sources"]
-spider = "yquoter.spider_source:SpiderDataSource"
+spider = "yquoter.sources.spider:SpiderDataSource"

@@ -16,7 +16,7 @@ from typing import Optional, Union, List
 import pandas as pd
 
 from yquoter import Stock, DataSource, register_source, set_default_source
-from yquoter.datasource import _SOURCE_REGISTRY
+from yquoter.sources.registry import _SOURCE_REGISTRY
 
 
 # ---------------------------------------------------------------------------
@@ -159,7 +159,7 @@ print("=" * 60)
 print("5. Custom Chart Renderer Plugin")
 print("=" * 60)
 
-from yquoter.chart_renderer import register_renderer
+from yquoter.reporting.renderers import register_renderer
 
 class MyCustomRenderer:
     """A simple chart renderer that returns a text-based chart."""
@@ -183,7 +183,7 @@ class MyCustomRenderer:
 register_renderer(MyCustomRenderer())
 
 # Show available renderers
-from yquoter.chart_renderer import _RENDERER_REGISTRY as _REND_REG
+from yquoter.reporting.renderers import _RENDERER_REGISTRY as _REND_REG
 print(f"Registered renderers: {sorted(_REND_REG.keys())}")
 
 # Use it

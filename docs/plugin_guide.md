@@ -30,7 +30,7 @@ published to PyPI and auto-discovered by Yquoter users.
 ## Overview
 
 Every Yquoter data source is a subclass of
-:class:`yquoter.plugin_base.DataSource`.  The ABC defines five
+:class:`yquoter.sources.base.DataSource`.  The ABC defines five
 synchronous methods (one per data type) and four asynchronous variants:
 
 | Data Type    | Sync method               | Async method                  |
@@ -42,7 +42,7 @@ synchronous methods (one per data type) and four asynchronous variants:
 | Financials   | ``get_financials()``      | ``get_financials_async()``    |
 
 You only need to implement the methods your source supports.  Unsupported
-methods raise :class:`~yquoter.exceptions.DataSourceError` by default.
+methods raise :class:`~yquoter.core.exceptions.DataSourceError` by default.
 
 ---
 
@@ -52,7 +52,7 @@ A plugin that only provides historical data:
 
 ```python
 import pandas as pd
-from yquoter.plugin_base import DataSource
+from yquoter.sources.base import DataSource
 
 
 class MySimpleSource(DataSource):
@@ -90,7 +90,7 @@ from typing import List, Optional, Set, Union
 
 import pandas as pd
 
-from yquoter.plugin_base import DataSource
+from yquoter.sources.base import DataSource
 
 
 class MyDataSource(DataSource):
@@ -283,8 +283,8 @@ Base your plugin tests on ``MockDataSource`` from the Yquoter test suite:
 ```python
 import pandas as pd
 from yquoter import Stock
-from yquoter.datasource import _SOURCE_REGISTRY
-from yquoter.plugin_base import DataSource
+from yquoter.sources.registry import _SOURCE_REGISTRY
+from yquoter.sources.base import DataSource
 
 class TestMySource:
     def test_get_history(self):
@@ -305,8 +305,8 @@ pytest tests/ --cov=my_package
 
 ## Reference
 
-- :class:`yquoter.plugin_base.DataSource` — full ABC API
-- :mod:`yquoter.datasource` — registry and dispatch
+- :class:`yquoter.sources.base.DataSource` — full ABC API
+- :mod:`yquoter.sources.registry` — registry and dispatch
 - ``tests/conftest.py`` — ``MockDataSource`` reference implementation
 - ``tests/test_plugin_base.py`` — tests for built-in sources
 
@@ -478,7 +478,7 @@ The report engine internally:
 Implement the :class:`ChartRenderer` protocol, then register:
 
 ```python
-from yquoter.chart_renderer import register_renderer
+from yquoter.reporting.renderers import register_renderer
 
 class MyRenderer:
     name = "my_renderer"
@@ -507,7 +507,7 @@ render_chart(df, "600519", backend="my_renderer", fmt="html")
 Renderers are stored in a module-level registry:
 
 ```python
-# yquoter.chart_renderer
+# yquoter.reporting.renderers
 _RENDERER_REGISTRY: dict[str, ChartRenderer] = {}
 
 def register_renderer(renderer: ChartRenderer) -> None:
@@ -544,7 +544,7 @@ plotly = ["plotly>=5.0", "kaleido>=0.2"]
 | Aspect | DataSource plugin | ChartRenderer plugin |
 |--------|-------------------|----------------------|
 | **What it provides** | Market data (OHLCV, quotes, financials) | Chart images (PNG, SVG, HTML) |
-| **Abstract base** | :class:`~yquoter.plugin_base.DataSource` (ABC) | ``ChartRenderer`` (Protocol) |
+| **Abstract base** | :class:`~yquoter.sources.base.DataSource` (ABC) | ``ChartRenderer`` (Protocol) |
 | **Discovery** | ``entry_points`` group ``yquoter.data_sources`` | Manual ``register_renderer()`` |
 | **Select via** | ``Stock(market, code, loader=...)`` | ``ReportConfig(chart_backend=...)`` |
 | **Granularity** | Per source (implements multiple data types) | Per backend (one rendering technology) |
