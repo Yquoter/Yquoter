@@ -21,8 +21,10 @@ env/
 .vscode/
 .idea/
 
-# Claude Code
+# Agents
 .claude/
+.agents/
+.cursor/
 
 # System
 Thumbs.db
