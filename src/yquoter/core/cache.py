@@ -52,7 +52,14 @@ _STRING_ID_COLUMNS: Dict[str, Any] = {
     "CODE": str,
     "SECURITY_CODE": str,
     "ts_code": str,
+    "cik": str,
+    "CIK": str,
+    "accession_number": str,
+    "form_type": str,
     "date": str,
+    "filing_date": str,
+    "report_date": str,
+    "published_at": str,
     "TRADE_DATE": str,
     "REPORT_DATE": str,
     "REPORTDATE": str,
@@ -65,15 +72,19 @@ _DEFAULT_L1_CONFIG: Dict[str, Dict[str, int]] = {
     "profile": {"max": 20, "ttl": 86400},
     "factors": {"max": 20, "ttl": 3600},
     "financials": {"max": 10, "ttl": 86400},
+    "filings": {"max": 30, "ttl": 3600},
+    "news": {"max": 20, "ttl": 300},
+    "search": {"max": 50, "ttl": 3600},
     "realtime": {"max": 5, "ttl": 30},
 }
 
-# Per-data-type L2 file TTL (seconds). Real-time data is L1-only.
+# Per-data-type L2 file TTL (seconds). Volatile types (realtime/news/search) are L1-only.
 _DEFAULT_L2_TTL: Dict[str, int] = {
     "history": 86400,
     "profile": 604800,
     "factors": 86400,
     "financials": 604800,
+    "filings": 86400,
 }
 
 
@@ -231,7 +242,7 @@ class CacheManager:
 
     def get_l2_path(self, data_type: str, key: Tuple) -> Optional[str]:
         """Resolve a structured cache key to a source-isolated L2 CSV path."""
-        if data_type == "realtime" or not key or len(key) < 2:
+        if data_type in ("realtime", "news", "search") or not key or len(key) < 2:
             return None
 
         root = get_cache_root()
@@ -266,6 +277,14 @@ class CacheManager:
                 root, source, _safe_path_segment(market.lower()), _safe_path_segment(code)
             )
             return os.path.join(folder, f"financials_{end_day}_{report_type}_{limit}.csv")
+
+        if disc == "filings" and len(key) >= 6:
+            _, _, market, code, forms_key, limit = key[:6]
+            folder = os.path.join(
+                root, source, _safe_path_segment(market.lower()), _safe_path_segment(code)
+            )
+            forms_part = _safe_path_segment("_".join(forms_key) if isinstance(forms_key, tuple) else str(forms_key))
+            return os.path.join(folder, f"filings_{forms_part}_{limit}.csv")
 
         return None
 
@@ -304,7 +323,7 @@ class CacheManager:
 
     def l2_set(self, data_type: str, key: Tuple, df: pd.DataFrame) -> None:
         """Persist a DataFrame to L2 CSV storage."""
-        if data_type == "realtime":
+        if data_type in ("realtime", "news", "search"):
             return
         l2_path = self.get_l2_path(data_type, key)
         if l2_path is None:

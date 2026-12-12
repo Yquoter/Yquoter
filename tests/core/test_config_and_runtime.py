@@ -2,7 +2,6 @@
 
 import logging
 import sys
-import time
 
 import pytest
 
@@ -53,13 +52,17 @@ class TestRuntime:
 
         assert run_async(_compute()) == 42
 
-    def test_token_bucket_rate_limiter_enforces_rate(self):
-        limiter = TokenBucketRateLimiter(rate_per_second=50.0, capacity=1.0)
-        t0 = time.monotonic()
+    def test_token_bucket_rate_limiter_enforces_rate(self, monkeypatch):
+        clock = [100.0]
+        slept = []
+        monkeypatch.setattr("yquoter.core.runtime.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("yquoter.core.runtime.time.sleep", lambda s: (slept.append(s), clock.__setitem__(0, clock[0] + s)))
+
+        limiter = TokenBucketRateLimiter(rate_per_second=10.0, capacity=1.0)
         limiter.acquire()
         limiter.acquire()
-        elapsed = time.monotonic() - t0
-        assert elapsed >= 0.015
+        assert len(slept) == 1
+        assert slept[0] == pytest.approx(0.1, rel=1e-3)
 
     def test_token_bucket_rejects_non_positive_rate(self):
         with pytest.raises(ValueError):

@@ -5,11 +5,11 @@
 # You may obtain a copy of the License at
 #     http://www.apache.org/licenses/LICENSE-2.0
 
-"""Object-oriented Python SDK entry point (:class:`Stock`)."""
+"""Object-oriented Python SDK entry point (:class:`Stock`) and search helper."""
 
 from __future__ import annotations
 
-from typing import Literal, Optional, TYPE_CHECKING, Union
+from typing import List, Literal, Optional, TYPE_CHECKING, Union
 
 import pandas as pd
 
@@ -26,12 +26,15 @@ from yquoter.reporting.engine import _generate_stock_report
 from yquoter.sources.base import DataSource
 from yquoter.sources.dispatcher import (
     _get_stock_factors,
+    _get_stock_filings,
     _get_stock_financials,
     _get_stock_history,
+    _get_stock_news,
     _get_stock_profile,
     _get_stock_realtime,
+    _search_symbols,
 )
-from yquoter.sources.registry import _resolve_source
+from yquoter.sources.registry import _resolve_source, get_default_source
 
 if TYPE_CHECKING:
     from yquoter.reporting.engine import ReportConfig
@@ -39,13 +42,35 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
+def search_symbols(
+    query: str,
+    market: Optional[str] = None,
+    limit: int = 10,
+    source: Optional[Union[str, DataSource]] = None,
+) -> pd.DataFrame:
+    """Search stock tickers by symbol prefix or company name.
+
+    Args:
+        query: Ticker fragment or company name keyword.
+        market: Optional market filter (``"us"``, ``"cn"``, ``"hk"``).
+        limit: Maximum number of rows to return.
+        source: Optional data source override (defaults to global default/auto).
+
+    Returns:
+        Standardized DataFrame with columns ``market``, ``code``, ``name``,
+        ``exchange``, and ``asset_type``.
+    """
+    return _search_symbols(query=query, market=market, limit=limit, source=source)
+
+
 class Stock:
     """Primary object-oriented interface for fetching stock data and analytics.
 
-    Attributes:
-        market: Normalized lowercase market identifier (e.g., ``"cn"``, ``"hk"``, ``"us"``).
-        code: Stock ticker symbol.
-        loader: Resolved name of the bound data source.
+    When ``loader`` is omitted (or ``"auto"``), each method uses
+    :class:`~yquoter.sources.router.SourceRouter` to pick the highest-priority
+    available data source for ``(market, data_type)`` with automatic fallback.
+    Passing an explicit source name or :class:`DataSource` instance locks all
+    calls to that exact source.
     """
 
     def __init__(
@@ -56,12 +81,22 @@ class Stock:
     ) -> None:
         self.market = market.lower()
         self.code = code
-        src = _resolve_source(loader)
-        self.loader = src.name
-        self._source_instance = src
+
+        effective = get_default_source() if loader is None else loader
+        if isinstance(effective, str) and effective.lower() == "auto":
+            self.loader = "auto"
+            self._source_instance: Optional[DataSource] = None
+        else:
+            src = _resolve_source(effective)
+            self.loader = src.name
+            self._source_instance = src
 
     def __repr__(self) -> str:
         return f"Stock(market={self.market}, code={self.code})"
+
+    @property
+    def _effective_source(self) -> Union[str, DataSource]:
+        return self._source_instance if self._source_instance is not None else self.loader
 
     def get_history(
         self,
@@ -80,7 +115,7 @@ class Stock:
             klt=klt,
             fqt=fqt,
             fields=fields,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_realtime(self, fields: Optional[Union[str, list[str]]] = None) -> pd.DataFrame:
@@ -89,7 +124,7 @@ class Stock:
             market=self.market,
             code=self.code,
             fields=fields,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_profile(self) -> pd.DataFrame:
@@ -97,7 +132,7 @@ class Stock:
         return _get_stock_profile(
             market=self.market,
             code=self.code,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_factors(self, trade_date: str) -> pd.DataFrame:
@@ -106,12 +141,12 @@ class Stock:
             market=self.market,
             code=self.code,
             trade_date=trade_date,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_financials(
         self,
-        end_day: str,
+        end_day: str = "",
         report_type: Literal["CWBB", "LRB", "ZCFZB", "XJLLB", "YJBB"] = "CWBB",
         limit: int = 12,
     ) -> pd.DataFrame:
@@ -122,7 +157,30 @@ class Stock:
             end_day=end_day,
             report_type=report_type,
             limit=limit,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
+        )
+
+    def get_filings(
+        self,
+        form_types: Optional[List[str]] = None,
+        limit: int = 10,
+    ) -> pd.DataFrame:
+        """Fetch regulatory filings (e.g., SEC 10-K, 10-Q, 8-K for US stocks)."""
+        return _get_stock_filings(
+            market=self.market,
+            code=self.code,
+            form_types=form_types,
+            limit=limit,
+            source=self._effective_source,
+        )
+
+    def get_news(self, limit: int = 20) -> pd.DataFrame:
+        """Fetch recent company news items."""
+        return _get_stock_news(
+            market=self.market,
+            code=self.code,
+            limit=limit,
+            source=self._effective_source,
         )
 
     def get_ma(
@@ -138,7 +196,7 @@ class Stock:
             start=start_date,
             end=end_date,
             n=n,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_rv(
@@ -154,7 +212,7 @@ class Stock:
             start=start_date,
             end=end_date,
             n=n,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_rsi(
@@ -170,7 +228,7 @@ class Stock:
             start=start_date,
             end=end_date,
             n=n,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_boll(
@@ -186,7 +244,7 @@ class Stock:
             start=start_date,
             end=end_date,
             n=n,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_vol_ratio(
@@ -202,7 +260,7 @@ class Stock:
             start=start_date,
             end=end_date,
             n=n,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_max_drawdown(
@@ -218,7 +276,7 @@ class Stock:
             start=start_date,
             end=end_date,
             n=n,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
         )
 
     def get_report(
@@ -237,7 +295,7 @@ class Stock:
                 code=self.code,
                 start=start,
                 end=end,
-                source=self._source_instance or self.loader,
+                source=self._effective_source,
                 config=config,
             )
         return _generate_stock_report(
@@ -245,7 +303,7 @@ class Stock:
             code=self.code,
             start=start,
             end=end,
-            source=self._source_instance or self.loader,
+            source=self._effective_source,
             language=language,
             output_dir=output_dir,
             llm_provider=llm_provider,
