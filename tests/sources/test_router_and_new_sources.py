@@ -191,6 +191,38 @@ class TestSecEdgarParsers:
         assert df.iloc[0]["net_income"] == 93736000000.0
         assert SecEdgarDataSource().is_available() is True
 
+    def test_parse_company_facts_merges_xbrl_tag_migrations(self):
+        facts_payload = {
+            "facts": {
+                "us-gaap": {
+                    "RevenueFromContractWithCustomerExcludingAssessedTax": {
+                        "units": {
+                            "USD": [
+                                {
+                                    "start": "2023-02-01", "end": "2024-01-28",
+                                    "val": 60922000000, "form": "10-K", "filed": "2024-02-21",
+                                }
+                            ]
+                        }
+                    },
+                    "Revenues": {
+                        "units": {
+                            "USD": [
+                                {
+                                    "start": "2025-07-28", "end": "2025-10-26",
+                                    "val": 57000000000, "form": "10-Q", "filed": "2025-11-20",
+                                }
+                            ]
+                        }
+                    },
+                }
+            }
+        }
+        df = _parse_company_facts(facts_payload, code="NVDA", report_type="LRB", limit=5)
+        assert len(df) == 2
+        assert list(df["report_date"]) == ["2025-10-26", "2024-01-28"]
+        assert list(df["revenue"]) == [57000000000.0, 60922000000.0]
+
 
 class TestAlpacaParsers:
     def test_symbol_normalization_and_bars_parsing(self):

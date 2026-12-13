@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yquoter"
-version = "0.4.2"
-description = "A unified financial data interface and analysis toolkit for CN/HK/US markets."
+version = "0.5.0"
+description = "A unified financial data interface, JSON CLI, MCP server, and AI agent skill for CN/HK/US markets."
 readme = { file = "README.md", content-type = "text/markdown" }
 authors = [{ name = "Yodeesy", email = "yodeeshi@gmail.com" }]
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
-keywords = ["finance", "stock", "quant", "data", "crawler"]
+keywords = ["finance", "stock", "quant", "data", "sec-edgar", "mcp", "ai-agent", "skill", "cli"]
 
 dependencies = [
     "pandas>=1.5.3",
@@ -54,10 +54,10 @@ all = [
 dev = ["pytest>=7.0", "pytest-cov>=4.0", "pytest-asyncio>=0.21"]
 
 [project.urls]
-Homepage = "https://github.com/Yodeesy/Yquoter"
-Documentation = "https://github.com/Yodeesy/Yquoter#readme"
-Source = "https://github.com/Yodeesy/Yquoter"
-Issues = "https://github.com/Yodeesy/Yquoter/issues"
+Homepage = "https://github.com/Yquoter/Yquoter"
+Documentation = "https://github.com/Yquoter/Yquoter#readme"
+Source = "https://github.com/Yquoter/Yquoter"
+Issues = "https://github.com/Yquoter/Yquoter/issues"
 
 [tool.setuptools]
 include-package-data = true
@@ -69,8 +69,10 @@ exclude = ["yquoter/.log*", "yquoter/.env"]
 
 [tool.setuptools.package-data]
 "yquoter.core" = ["configs/*.yaml"]
+"yquoter.interfaces" = ["skills/yquoter/*.md", "skills/yquoter/references/*.md"]
 
 [project.scripts]
+yquoter = "yquoter.interfaces.cli:main"
 yquoter-server = "yquoter.interfaces.mcp.server:main"
 
 [project.entry-points."yquoter.data_sources"]

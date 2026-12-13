@@ -218,8 +218,15 @@ def _extract_xbrl_series(
     candidate_tags: List[str],
     allowed_forms: Tuple[str, ...] = ("10-K", "10-Q"),
 ) -> Dict[Tuple[str, str], Tuple[str, float]]:
-    """Extract ``(report_date, form_type) -> (filed_date, val)`` from SEC XBRL facts."""
+    """Extract ``(report_date, form_type) -> (filed_date, val)`` from SEC XBRL facts.
+
+    Iterates through namespaces and *candidate_tags* in priority order, merging
+    periods so companies that migrated XBRL tags across fiscal years (e.g.
+    between ``RevenueFromContractWithCustomerExcludingAssessedTax`` and
+    ``Revenues``) retain complete recent and historical coverage without gaps.
+    """
     namespaces = [facts_root.get("us-gaap") or {}, facts_root.get("ifrs-full") or {}]
+    merged: Dict[Tuple[str, str], Tuple[str, float]] = {}
 
     for ns in namespaces:
         if not isinstance(ns, dict):
@@ -265,10 +272,10 @@ def _extract_xbrl_series(
                 if prev is None or filed >= prev[0]:
                     best_by_period[key] = (filed, float(val))
 
-            if best_by_period:
-                return best_by_period
+            for key, item in best_by_period.items():
+                merged.setdefault(key, item)
 
-    return {}
+    return merged
 
 
 def _parse_company_facts(
