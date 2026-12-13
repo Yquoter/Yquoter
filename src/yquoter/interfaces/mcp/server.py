@@ -205,7 +205,17 @@ async def stock_history(
         elif limit:
             df = df.head(limit)
         records = json.loads(df.to_json(orient="records", date_format="iso", default_handler=str))
-        return _ok(records, total=total, returned=len(records), data_source=data_source)
+        return _ok(
+            records,
+            market=market,
+            code=code,
+            klt=klt,
+            fqt=1,
+            adjust="forward",
+            total=total,
+            returned=len(records),
+            data_source=data_source,
+        )
     except Exception as exc:
         return _err(exc)
 
@@ -529,10 +539,16 @@ async def ai_analyze(
 
 
 def create_mcp_server():
-    """Instantiate and register all 17 Yquoter tools on a ``FastMCP`` server."""
-    from mcp.server.fastmcp import FastMCP
+    """Instantiate and register all 17 Yquoter tools on an MCP server.
 
-    server = FastMCP(
+    Supports both ``mcp >= 2.0`` (``MCPServer``) and ``mcp 1.x`` (``FastMCP``).
+    """
+    try:
+        from mcp.server.mcpserver import MCPServer as _ServerCls
+    except ModuleNotFoundError:
+        from mcp.server.fastmcp import FastMCP as _ServerCls
+
+    server = _ServerCls(
         "Yquoter",
         instructions=(
             "Cross-market financial data & analysis toolkit supporting CN, HK, and US stocks "

@@ -97,3 +97,15 @@ class TestMCPToolHandlers:
         assert callable(compat_mcp.main)
         assert callable(compat_mcp.stock_filings)
         assert callable(compat_mcp.stock_news)
+
+    def test_create_mcp_server_registers_all_17_tools(self):
+        pytest.importorskip("mcp")
+        import inspect
+        from yquoter.interfaces.mcp.server import create_mcp_server
+
+        server = create_mcp_server()
+        raw_tools = server.list_tools()
+        tools = asyncio.run(raw_tools) if inspect.isawaitable(raw_tools) else raw_tools
+        names = {t.name for t in tools}
+        assert len(names) == 17
+        assert {"stock_search", "yquoter_status", "stock_filings", "stock_news", "stock_report"}.issubset(names)
