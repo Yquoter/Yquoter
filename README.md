@@ -1,8 +1,8 @@
 # Yquoter
 
 [![PyPI](https://img.shields.io/pypi/v/yquoter.svg?style=flat&logo=pypi&label=PyPI)](https://pypi.org/project/yquoter/)
-[![TestPyPI](https://img.shields.io/badge/TestPyPI-v0.4.2-orange?style=flat&logo=pypi)](https://test.pypi.org/project/yquoter/)
-[![Yquoter CI](https://github.com/Yodeesy/Yquoter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yodeesy/Yquoter/actions/workflows/ci.yml)
+[![TestPyPI](https://img.shields.io/badge/TestPyPI-v0.5.0-orange?style=flat&logo=pypi)](https://test.pypi.org/project/yquoter/)
+[![Yquoter CI](https://github.com/Yquoter/Yquoter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yquoter/Yquoter/actions/workflows/ci.yml)
 ![Status: Beta](https://img.shields.io/badge/status-beta-yellow?style=flat)
 [![Join Discord](https://img.shields.io/badge/Discord-Join_Community-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/UpyzsF2Kj4)
 [![License](https://img.shields.io/github/license/Yquoter/Yquoter?style=flat)](./LICENSE)
@@ -37,8 +37,9 @@
 
 ## Documentation
 
-- [**Contributing Guide**](CONTRIBUTING.md) — development setup, code style, pull requests
+- [**AI Agent Integration Guide**](docs/skill_guide.md) — JSON CLI, cross-agent `SKILL.md` (Claude Code / Codex / Antigravity), and MCP setup
 - [**Plugin Development Guide**](docs/plugin_guide.md) — create and publish custom data sources
+- [**Contributing Guide**](CONTRIBUTING.md) — development setup, code style, pull requests
 - [**Changelog**](CHANGELOG.md) — version history and release notes
 - [**Parameters Reference**](PARAMETERS.md) — detailed parameter descriptions
 
@@ -51,13 +52,15 @@ across **CN (A-shares)**, **HK (H-shares)**, and **US** markets.
 
 | Category | Capability |
 |:---------|:-----------|
-| **Market data** | Historical OHLCV (daily/weekly), real-time quotes, company profiles, valuation factors (PE, PB, PS), financial statements (balance sheet, income statement, cash flow) |
+| **Multi-source routing** | Automatic `(market, data_type)` smart routing with compliant official APIs first (`sec_edgar`, `alpaca`, `tushare`, `yfinance`, `spider`) and transparent fallback |
+| **Market & filing data** | Historical OHLCV, real-time quotes, company profiles, valuation factors (PE/PB/PS), SEC EDGAR 10-K/10-Q/8-K filings, XBRL & CN financial statements, news, and symbol search |
 | **Technical indicators** | MA, RSI, Bollinger Bands, rolling volatility, volume ratio, maximum drawdown |
 | **AI analysis** | Multi-provider LLM gateway (DeepSeek, OpenAI, Claude, Qwen, Kimi, Gemini) with automatic fallback |
 | **Reporting** | Markdown/HTML reports with pluggable chart backends (matplotlib/SVG/Plotly), summary statistics, and optional AI commentary |
-| **MCP server** | 15-tool MCP-compatible server for AI agent integration (Claude Desktop, VS Code, custom agents) |
+| **CLI & Agent Skill** | Machine-readable `yquoter --json` CLI and bundled cross-agent `SKILL.md` (`yquoter skill install`) for Claude Code, OpenAI Codex, Antigravity, and Cursor |
+| **MCP server** | 17-tool MCP-compatible server with data-source provenance for AI agent integration |
 | **Plugin system** | `DataSource` ABC — swap or extend the data backend without touching core code |
-| **Caching** | Two-level cache (L1 in-memory LRU + L2 file-based CSV) with per-type TTL and thread safety |
+| **Caching** | Two-level cache (L1 in-memory LRU + L2 file-based CSV) with per-type TTL, source isolation, and thread safety |
 
 ---
 
@@ -65,7 +68,7 @@ across **CN (A-shares)**, **HK (H-shares)**, and **US** markets.
 
 | | |
 |:--|:--|
-| **Version** | 0.4.2 |
+| **Version** | 0.5.0 |
 | **License** | Apache 2.0 |
 | **Lead** | [@Yodeesy](https://github.com/Yodeesy) |
 | **Contributors** | [@Sukice](https://github.com/Sukice), [@encounter666741](https://github.com/encounter666741), [@Gaeulczy](https://github.com/Gaeulczy) |
@@ -78,8 +81,9 @@ SYSU and SCUT. The first version (v0.1.0) was completed collaboratively in 2025.
 ## Installation
 
 ```bash
-pip install yquoter            # Core: spider + caching + indicators + reporting
-pip install yquoter[tushare]   # Add Tushare data source (requires token)
+pip install yquoter            # Core: auto router, SEC EDGAR, Alpaca, spider, CLI, Skill, caching & indicators
+pip install yquoter[yfinance]  # Add Yahoo Finance (US/HK/CN quotes, valuation factors & news)
+pip install yquoter[tushare]   # Add TuShare Pro data source (requires TUSHARE_TOKEN)
 pip install yquoter[chart]     # Add K-line chart rendering (matplotlib + mplfinance)
 pip install yquoter[plotly]    # Add interactive Plotly chart rendering
 pip install yquoter[server]    # Add MCP server (yquoter-server command)
@@ -145,7 +149,9 @@ noted otherwise.
 | `get_realtime` | Real-time quote snapshot | `fields` (optional) |
 | `get_profile` | Company name, industry, listing date | — |
 | `get_factors` | Valuation factors (PE, PB, PS, etc.) | `trade_date` |
-| `get_financials` | Financial statements | `end_day`, `report_type`, `limit` |
+| `get_financials` | Financial statements (SEC EDGAR XBRL / CN) | `end_day`, `report_type`, `limit` |
+| `get_filings` | Regulatory filings (SEC 10-K, 10-Q, 8-K) | `form_types`, `limit` |
+| `get_news` | Recent company news headlines | `limit` |
 | `get_ma` | N-period moving average | `start_date`, `end_date`, `n` |
 | `get_rsi` | N-period RSI | `start_date`, `end_date`, `n` |
 | `get_boll` | N-period Bollinger Bands | `start_date`, `end_date`, `n` |
@@ -189,7 +195,10 @@ backward compatibility but emit `DeprecationWarning`. Prefer the `Stock` class.
 | `init_cache_manager` | Configure L1/L2 cache TTLs and entry limits |
 | `register_source` | Register a custom data source plugin |
 | `register_renderer` | Register a custom chart renderer |
-| `set_default_source` | Change the default data source |
+| `set_default_source` | Change the default data source (default: `"auto"`) |
+| `set_source_route` | Customize per-`(market, data_type)` source priority chain |
+| `list_sources_status` | Inspect registered sources and availability hints |
+| `search_symbols` | Search tickers by symbol prefix or company name |
 | `init_tushare` | Initialize Tushare with an API token |
 | `get_llm_gateway` | Get the LLM gateway instance |
 | `ReportConfig` | Dataclass for report output format, chart backend, etc. |
@@ -259,16 +268,39 @@ See the [Plugin Development Guide](docs/plugin_guide.md) for the full protocol
 
 ---
 
+## CLI & Cross-Agent Skill
+
+Yquoter ships with a dual-mode CLI (human tables by default, strict JSON
+envelope with `--json`) and a bundled cross-agent `SKILL.md` compatible with
+**Claude Code**, **OpenAI Codex**, **Antigravity**, and **Cursor**:
+
+```bash
+# Install the cross-agent skill into ~/.agents/skills/yquoter and ~/.claude/skills/yquoter
+yquoter skill install --target all --scope user
+
+# Or install directly from GitHub via the Agent Skills CLI (no npm package required)
+npx skills add Yquoter/Yquoter
+
+# Machine-readable JSON CLI for scripts and terminal-capable agents
+yquoter status --json
+yquoter search "NVIDIA" --market us --json
+yquoter filings us AAPL --forms 10-K,10-Q --limit 5 --json
+yquoter history cn 600519 --start 2026-10-01 --end 2026-10-31 --compact --limit 10 --tail --json
+```
+
+See the [AI Agent Integration Guide](docs/skill_guide.md) for full details.
+
+---
+
 ## MCP Server
 
-Yquoter can run as an MCP-compatible server exposing 15 tools to AI agents:
+Yquoter can run as an MCP-compatible server exposing 17 tools to AI agents:
 
 ```json
 {
   "mcpServers": {
     "yquoter": {
-      "command": "python",
-      "args": ["-m", "yquoter.mcp_server"]
+      "command": "yquoter-server"
     }
   }
 }
@@ -276,13 +308,13 @@ Yquoter can run as an MCP-compatible server exposing 15 tools to AI agents:
 
 ```bash
 pip install yquoter[server]
-python -m yquoter.mcp_server
+yquoter-server   # or: python -m yquoter.mcp_server
 ```
 
 **Tools**: `stock_search`, `yquoter_status`, `stock_history`, `stock_realtime`,
 `stock_realtime_batch`, `stock_profile`, `stock_factors`, `stock_financials`,
-`stock_ma`, `stock_rsi`, `stock_bollinger`, `stock_volatility`,
-`stock_max_drawdown`, `stock_report`, `ai_analyze`.
+`stock_filings`, `stock_news`, `stock_ma`, `stock_rsi`, `stock_bollinger`,
+`stock_volatility`, `stock_max_drawdown`, `stock_report`, `ai_analyze`.
 
 ---
 

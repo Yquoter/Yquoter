@@ -1,6 +1,8 @@
 recursive-include assets *
+recursive-include skills *
 
 recursive-include src/yquoter/core/configs *.yaml
+recursive-include src/yquoter/interfaces/skills *.md
 
 exclude .env
 recursive-exclude src/yquoter/.log *

@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.5.0] — 2026-12-13
+
+### Added
+- **5-layer unidirectional DAG architecture**: reorganized `src/yquoter/` into
+  `core/`, `sources/`, `analytics/`, `llm/`, `reporting/`, and `interfaces/`
+  with AST-enforced dependency guardrails (`tests/test_architecture.py`).
+- **Multi-source smart routing (`SourceRouter`)**: declarative `(market, data_type)`
+  priority chains with automatic availability checks and transparent fallback
+  (`"auto"` default mode; customizable via `set_source_route()`).
+- **Official & compliant data source plugins**:
+  - `SecEdgarDataSource` (`sec_edgar`): zero-dependency official US SEC EDGAR
+    symbol search, company profile, 10-K/10-Q/8-K filings with URLs, and XBRL
+    financial statements (built-in 8 req/s rate limit and local ticker cache).
+  - `AlpacaDataSource` (`alpaca`): zero-dependency Alpaca Market Data v2 bars
+    and batch snapshots (activated via `ALPACA_API_KEY` / `ALPACA_SECRET_KEY`).
+  - `YFinanceDataSource` (`yfinance`): optional `pip install yquoter[yfinance]`
+    adapter covering US/HK/CN history, quotes, profiles, valuation factors,
+    financials, and news.
+- **Expanded SDK & 17-tool MCP server**: added `Stock.get_filings()`,
+  `Stock.get_news()`, `search_symbols()`, MCP tools `stock_filings` and
+  `stock_news`, `data_source` provenance metadata across responses, and dual
+  `mcp >= 2.0` (`MCPServer`) / `mcp 1.x` (`FastMCP`) compatibility.
+- **JSON CLI (`yquoter` & `python -m yquoter`)**: dual-mode CLI supporting
+  `status`, `search`, `history`, `quote`, `profile`, `factors`, `financials`,
+  `filings`, `news`, `indicator`, `report`, and `skill` management commands
+  with `--json` machine envelopes on `stdout` and logs strictly on `stderr`.
+- **Cross-agent `SKILL.md` package**: authored `skills/yquoter/SKILL.md` and
+  on-demand references (`cli-and-mcp.md`, `us-research-checklist.md`), bundled
+  in wheels with one-command `yquoter skill install --target agents|claude|codex|all`.
+- **AI Agent Integration Guide**: added `docs/skill_guide.md`.
+
+### Changed
+- Minimum Python version raised to **Python 3.10+** (aligned with GitHub Actions
+  Ubuntu 26.04 matrix: Python 3.10–3.13).
+- Default data source changed from `"spider"` to `"auto"` smart multi-source
+  routing; explicit source selection remains fully backward-compatible.
+- Cache and log paths default to `~/.yquoter/` with zero import-time cwd side
+  effects and Windows-safe path segment sanitization (`NYSE:JPM`).
+
+### Fixed
+- Fixed environment variable precedence (`os.environ > .env > defaults`) in
+  `core/config.py` and L2 CSV dtype preservation for leading-zero stock codes.
+- Fixed real vendor API base URLs and `*_MODEL` overrides in `llm/gateway.py`,
+  genuine Chinese prompts in `llm/prompts.py`, market currency formatting and
+  Markdown-to-HTML rendering in `reporting/engine.py`, and Eastmoney US
+  `NYSE:` / `AMEX:` / `106.` prefix handling.
+
+---
+
 ## [0.4.2] — 2026-05-13
 
 ### Added

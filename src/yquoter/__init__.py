@@ -10,7 +10,7 @@
 import logging
 from typing import Optional
 
-__version__ = "0.4.2"
+__version__ = "0.5.0"
 __author__ = "Yquoter Team"
 __email__ = "yodeeshi@gmail.com"
 
