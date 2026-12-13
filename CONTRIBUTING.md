@@ -6,7 +6,7 @@ improvements, feature requests, and code contributions.
 ## Development Setup
 
 ```bash
-git clone https://github.com/Yquoter/Yquoter && cd Yquoter
+git clone https://github.com/YottaAlpha/Yquoter && cd Yquoter
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```

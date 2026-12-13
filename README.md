@@ -2,10 +2,10 @@
 
 [![PyPI](https://img.shields.io/pypi/v/yquoter.svg?style=flat&logo=pypi&label=PyPI)](https://pypi.org/project/yquoter/)
 [![TestPyPI](https://img.shields.io/badge/TestPyPI-v0.5.0-orange?style=flat&logo=pypi)](https://test.pypi.org/project/yquoter/)
-[![Yquoter CI](https://github.com/Yquoter/Yquoter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yquoter/Yquoter/actions/workflows/ci.yml)
+[![Yquoter CI](https://github.com/YottaAlpha/Yquoter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YottaAlpha/Yquoter/actions/workflows/ci.yml)
 ![Status: Beta](https://img.shields.io/badge/status-beta-yellow?style=flat)
 [![Join Discord](https://img.shields.io/badge/Discord-Join_Community-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/UpyzsF2Kj4)
-[![License](https://img.shields.io/github/license/Yquoter/Yquoter?style=flat)](./LICENSE)
+[![License](https://img.shields.io/github/license/YottaAlpha/Yquoter?style=flat)](./LICENSE)
 
 ![Yquoter Social Banner](assets/yquoter_banner.png)
 
@@ -279,7 +279,7 @@ envelope with `--json`) and a bundled cross-agent `SKILL.md` compatible with
 yquoter skill install --target all --scope user
 
 # Or install directly from GitHub via the Agent Skills CLI (no npm package required)
-npx skills add Yquoter/Yquoter
+npx skills add YottaAlpha/Yquoter
 
 # Machine-readable JSON CLI for scripts and terminal-capable agents
 yquoter status --json

@@ -54,10 +54,10 @@ all = [
 dev = ["pytest>=7.0", "pytest-cov>=4.0", "pytest-asyncio>=0.21"]
 
 [project.urls]
-Homepage = "https://github.com/Yquoter/Yquoter"
-Documentation = "https://github.com/Yquoter/Yquoter#readme"
-Source = "https://github.com/Yquoter/Yquoter"
-Issues = "https://github.com/Yquoter/Yquoter/issues"
+Homepage = "https://github.com/YottaAlpha/Yquoter"
+Documentation = "https://github.com/YottaAlpha/Yquoter#readme"
+Source = "https://github.com/YottaAlpha/Yquoter"
+Issues = "https://github.com/YottaAlpha/Yquoter/issues"
 
 [tool.setuptools]
 include-package-data = true

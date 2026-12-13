@@ -52,7 +52,7 @@ identical to the PyPI-bundled copy and verified in CI), so Agent Skills CLI
 users can install straight from GitHub without an npm package:
 
 ```bash
-npx skills add Yquoter/Yquoter
+npx skills add YottaAlpha/Yquoter
 ```
 
 Make sure the `yquoter` Python package is also installed in the shell
