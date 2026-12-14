@@ -1,9 +1,8 @@
 # Yquoter
 
 [![PyPI](https://img.shields.io/pypi/v/yquoter.svg?style=flat&logo=pypi&label=PyPI)](https://pypi.org/project/yquoter/)
-[![TestPyPI](https://img.shields.io/badge/TestPyPI-v0.5.0-orange?style=flat&logo=pypi)](https://test.pypi.org/project/yquoter/)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![Yquoter CI](https://github.com/YottaAlpha/Yquoter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YottaAlpha/Yquoter/actions/workflows/ci.yml)
-![Status: Beta](https://img.shields.io/badge/status-beta-yellow?style=flat)
 [![Join Discord](https://img.shields.io/badge/Discord-Join_Community-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/UpyzsF2Kj4)
 [![License](https://img.shields.io/github/license/YottaAlpha/Yquoter?style=flat)](./LICENSE)
 
@@ -68,13 +67,16 @@ across **CN (A-shares)**, **HK (H-shares)**, and **US** markets.
 
 | | |
 |:--|:--|
+| **Organization** | [YottaAlpha](https://github.com/YottaAlpha) |
 | **Version** | 0.5.0 |
+| **Python** | >= 3.10 |
 | **License** | Apache 2.0 |
 | **Lead** | [@Yodeesy](https://github.com/Yodeesy) |
 | **Contributors** | [@Sukice](https://github.com/Sukice), [@encounter666741](https://github.com/encounter666741), [@Gaeulczy](https://github.com/Gaeulczy) |
 
-Yquoter is developed by the **Yquoter Team**, co-founded by four students from
-SYSU and SCUT. The first version (v0.1.0) was completed collaboratively in 2025.
+Yquoter was co-founded in 2025 by four students from SYSU and SCUT (v0.1.0),
+and is now maintained as the core multi-market data foundation under the
+[**YottaAlpha**](https://github.com/YottaAlpha) open-source organization.
 
 ---
 
@@ -96,22 +98,28 @@ pip install yquoter[dev]       # Development tools (pytest, pytest-cov, pytest-a
 ## Quick Start
 
 ```python
-from yquoter import Stock
+from yquoter import Stock, search_symbols
 
-# Create a stock object (default: spider data source)
+# Resolve a ticker (SEC EDGAR live search for US + local fallback)
+matches = search_symbols("NVIDIA", market="us")
+
+# Create a stock object (default: "auto" smart multi-source routing)
+nvda = Stock("us", "NVDA")
+us_history = nvda.get_history(start_date="2026-10-01", end_date="2026-10-31")
+filings    = nvda.get_filings(form_types=["10-K", "10-Q"], limit=5)   # SEC EDGAR
+financials = nvda.get_financials(report_type="LRB", limit=4)          # SEC XBRL
+
+# Cross-market CN / HK usage with the exact same interface
 s = Stock("cn", "600519")
-
-# Fetch data
-history   = s.get_history(start_date="2026-01-01", end_date="2026-05-10")
-realtime  = s.get_realtime()
-profile   = s.get_profile()
-factors   = s.get_factors(trade_date="2026-05-09")
-financials = s.get_financials(end_day="2025-12-31")
+history  = s.get_history(start_date="2026-01-01", end_date="2026-05-10")
+realtime = s.get_realtime()
+profile  = s.get_profile()
+factors  = s.get_factors(trade_date="2026-05-09")
 
 # Technical indicators
-ma    = s.get_ma(n=20)
-rsi   = s.get_rsi(n=14)
-boll  = s.get_boll(n=20)
+ma   = s.get_ma(n=20)
+rsi  = s.get_rsi(n=14)
+boll = s.get_boll(n=20)
 
 # Generate a full Markdown report (default)
 report = s.get_report(start="2026-01-01", end="2026-05-10", language="en")
@@ -162,24 +170,38 @@ noted otherwise.
 
 For full parameter details, see the [Parameters Reference](./PARAMETERS.md).
 
-### Switching data sources
+### Multi-source routing & switching data sources
+
+By default, Yquoter runs in `"auto"` mode, picking the highest-priority
+available source per `(market, data_type)` (for example `alpaca -> yfinance -> spider`
+for US prices, `sec_edgar` for US filings/XBRL financials, and
+`tushare -> yfinance -> spider` for CN history) with transparent fallback.
 
 ```python
-# Use Tushare (requires TUSHARE_TOKEN)
-from yquoter import init_tushare
-init_tushare("your_token")
+from yquoter import Stock, init_tushare, list_sources_status, set_source_route
 
-s = Stock("cn", "600519", loader="tushare")
+# Inspect which sources are active and what env vars/extras unlock others
+print(list_sources_status())
+
+# Customize routing priority for a specific (market, data_type)
+set_source_route("us", "history", ["alpaca", "yfinance", "spider"])
+
+# Or lock a Stock instance to an explicit source
+init_tushare("your_token")
+s_cn = Stock("cn", "600519", loader="tushare")
+s_us = Stock("us", "AAPL", loader="sec_edgar")
 
 # Use a custom DataSource instance
 from yquoter import DataSource
 
 class MySource(DataSource):
-    name = "my_source"
+    @property
+    def name(self) -> str:
+        return "my_source"
     # implement get_history, get_realtime, ...
     ...
 
-s = Stock("cn", "600519", loader=MySource())
+s_custom = Stock("cn", "600519", loader=MySource())
 ```
 
 ### Legacy functions (deprecated since v0.3.0)
@@ -197,9 +219,12 @@ backward compatibility but emit `DeprecationWarning`. Prefer the `Stock` class.
 | `register_renderer` | Register a custom chart renderer |
 | `set_default_source` | Change the default data source (default: `"auto"`) |
 | `set_source_route` | Customize per-`(market, data_type)` source priority chain |
+| `get_router` | Access the global `SourceRouter` instance |
 | `list_sources_status` | Inspect registered sources and availability hints |
+| `discover_plugins` | Discover third-party `yquoter.data_sources` entry points |
 | `search_symbols` | Search tickers by symbol prefix or company name |
 | `init_tushare` | Initialize Tushare with an API token |
+| `enable_file_logging` | Opt in to file logging under `~/.yquoter/logs` |
 | `get_llm_gateway` | Get the LLM gateway instance |
 | `ReportConfig` | Dataclass for report output format, chart backend, etc. |
 | `render_chart` | Render a candlestick chart with selectable backend |
@@ -213,14 +238,14 @@ backward compatibility but emit `DeprecationWarning`. Prefer the `Stock` class.
 Yquoter includes a multi-provider AI analysis gateway with automatic provider
 detection and priority-based fallback. Configure via environment variables:
 
-| Provider | Env Variable | Default Model |
-|:---------|:-------------|:--------------|
-| DeepSeek | `DEEPSEEK_API_KEY` | `deepseek-chat` |
-| OpenAI | `OPENAI_API_KEY` | `gpt-4o-mini` |
-| Qwen | `QWEN_API_KEY` | `qwen-plus` |
-| Kimi | `KIMI_API_KEY` | `moonshot-v1-8k` |
-| Claude | `CLAUDE_API_KEY` | `claude-3-5-haiku-latest` |
-| Gemini | `GEMINI_API_KEY` | `gemini-2.0-flash` |
+| Provider | Env Variable | Default Model | Override Env |
+|:---------|:-------------|:--------------|:-------------|
+| DeepSeek | `DEEPSEEK_API_KEY` | `deepseek-chat` | `DEEPSEEK_MODEL`, `DEEPSEEK_API_BASE` |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4.1-mini` | `OPENAI_MODEL`, `OPENAI_API_BASE` |
+| Qwen | `QWEN_API_KEY` | `qwen-plus` | `QWEN_MODEL`, `QWEN_API_BASE` |
+| Kimi | `KIMI_API_KEY` | `moonshot-v1-8k` | `KIMI_MODEL`, `KIMI_API_BASE` |
+| Claude | `CLAUDE_API_KEY` | `claude-haiku-4-5` | `CLAUDE_MODEL`, `CLAUDE_API_BASE` |
+| Gemini | `GEMINI_API_KEY` | `gemini-2.5-flash` | `GEMINI_MODEL`, `GEMINI_API_BASE` |
 
 ```python
 from yquoter import get_llm_gateway
